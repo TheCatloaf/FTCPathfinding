@@ -17,6 +17,7 @@ import com.claguerobotics.pathfind.geometry.Point;
 public class Graph {
     public record Node(Point pos, List<Node> connected) {}
 
+    public enum GenerateType {GRID, RANDOM}
     private record OpenNode(Node node, double pathCost, double estimatedTotalCost) {}
 
     Field field;
@@ -164,8 +165,11 @@ public class Graph {
     }
 
     
-    public void generate(int count, int width, int height) {
-        generateNodes(count, width, height);
+    public void generate(GenerateType type, int count, int width, int height) {
+        switch (type) {
+            case GRID: generateNodesGrid(width, height, count); break;
+            case RANDOM: generateNodesRandomly(count, width, height); break;
+        }
         generateConnections();
     }
 
@@ -190,12 +194,28 @@ public class Graph {
         else return generatePoint(width, height);
     }
 
-    public void generateNodes(int count, int width, int height) {
+    public void generateNodesRandomly(int count, int width, int height) {
         nodes.clear();
         for (int i = 0; i < count; i++) {
             Point point = generatePoint(width, height);
             Graph.Node node = new Graph.Node(point, new ArrayList<Graph.Node>());
             nodes.add(node);
+        }
+    }
+
+    public void generateNodesGrid(int width, int height, int amountPerSide) {
+        nodes.clear();    
+        double xSize = (double) width / (double) amountPerSide;
+        double ySize = (double) height / (double) amountPerSide;
+        for (int x = 0; x < amountPerSide; x++) {
+            for (int y = 0; y < amountPerSide; y++) {
+                Point point = new Point(xSize * x, ySize * y);
+
+                if (!field.isAllowed(point, agentRadius)) continue;
+
+                Node node = new Node(point, new ArrayList<Node>());
+                nodes.add(node);
+            }
         }
     }
 }

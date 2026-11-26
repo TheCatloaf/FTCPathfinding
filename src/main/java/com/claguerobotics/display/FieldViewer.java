@@ -24,7 +24,7 @@ public final class FieldViewer {
 
     public static void run() {
         Graph graph = new Graph(BioBuzzZones.FIELD, 250);
-        graph.generate(20, 3657,3657);
+        graph.generate(Graph.GenerateType.GRID,8, 3657,3657);
         show(BioBuzzZones.FIELD, graph);
     }
 
