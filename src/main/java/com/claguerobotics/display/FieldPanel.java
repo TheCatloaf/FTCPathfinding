@@ -3,7 +3,6 @@ package com.claguerobotics.display;
 import com.claguerobotics.pathfind.geometry.Box;
 import com.claguerobotics.pathfind.geometry.Circle;
 import com.claguerobotics.pathfind.geometry.Field;
-import com.claguerobotics.pathfind.geometry.Line;
 import com.claguerobotics.pathfind.geometry.Point;
 import com.claguerobotics.pathfind.Graph;
 
@@ -35,10 +34,8 @@ import java.util.Locale;
  *  - mouse move  : previews the circular footprint at the cursor, tinted by
  *                  whether {@link Field#reasonBlocked(Point, double)} allows it
  *  - mouse wheel : shrinks/grows the footprint radius
- *  - left click  : appends a waypoint; successive waypoints are joined by
- *                  straight segments, each coloured by
- *                  {@link Field#reasonBlocked(Line, double)}
- *  - right click : clears all waypoints
+ *  - left click  : selects an existing node or adds a node, then searches for a
+ *                  path between the selected start and destination
  *
  * Fires a "status" property change (one-line human-readable state) after every
  * pointer interaction; a viewer can bind a label to it.
@@ -51,26 +48,31 @@ public final class FieldPanel extends javax.swing.JComponent {
     private static final Color STAY_IN_COLOR = new Color(0x2E7D32);
     private static final Color NO_GO_COLOR = new Color(0xC62828);
     private static final Color PATH_LEGAL = new Color(0x1565C0);
-    private static final Color PATH_BLOCKED = new Color(0xE65100);
     private static final Color GRAPH_EDGE_COLOR = new Color(0x455A64);
     private static final Color GRAPH_NODE_COLOR = new Color(0x00897B);
+    private static final Color PATH_START_COLOR = new Color(0x2E7D32);
+    private static final Color PATH_END_COLOR = new Color(0xC62828);
     private static final Color LABEL_FONT_COLOR = Color.DARK_GRAY;
     private static final Font ZONE_LABEL_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
     private static final double WHEEL_RADIUS_SCALE = 0.92;
     private static final double MIN_RADIUS_MM = 1.0;
     private static final double MAX_RADIUS_MM = 2000.0;
+    private static final double NODE_PICK_RADIUS_PX = 12.0;
     /** Gap between the field extent and the zones, in mm, so footprints near edges stay visible. */
     private static final double AUTO_FIT_MARGIN_MM = 300.0;
 
     private final Field field;
     private final PropertyChangeSupport status = new PropertyChangeSupport(this);
-    private final List<Point> waypoints = new ArrayList<>();
+    private final List<Graph.Node> pathNodes = new ArrayList<>();
     private Graph graph;
 
     /** Footprint radius in millimetres; adjustable with the mouse wheel. */
     private double radiusMm = 300.0;
     private Point cursorPos;
+    private Graph.Node selectedStart;
+    private Graph.Node selectedEnd;
+    private String selectionStatus = "click a node or empty field space to select a start";
     private String lastStatus = "ready";
 
     /** Extent bounds in field mm (origin at bottom-left, y up). */
@@ -161,6 +163,13 @@ public final class FieldPanel extends javax.swing.JComponent {
 
     public void setGraph(Graph graph) {
         this.graph = graph;
+        selectedStart = null;
+        selectedEnd = null;
+        pathNodes.clear();
+        selectionStatus = graph == null
+                ? "no graph loaded"
+                : "click a node or empty field space to select a start";
+        updateStatus();
         repaint();
     }
 
@@ -175,17 +184,6 @@ public final class FieldPanel extends javax.swing.JComponent {
         this.radiusMm = Math.max(MIN_RADIUS_MM, Math.min(MAX_RADIUS_MM, radiusMm));
         updateStatus();
         repaint();
-    }
-
-    /** Removes all drawn waypoints and path segments. */
-    public void clearWaypoints() {
-        waypoints.clear();
-        updateStatus();
-        repaint();
-    }
-
-    public List<Point> getWaypoints() {
-        return new ArrayList<>(waypoints);
     }
 
     public void addStatusListener(PropertyChangeListener listener) {
@@ -377,26 +375,37 @@ public final class FieldPanel extends javax.swing.JComponent {
     }
 
     private void drawPath(Graphics2D g) {
-        if (waypoints.isEmpty()) {
-            return;
-        }
-        g.setStroke(new BasicStroke(2));
-        for (int i = 0; i + 1 < waypoints.size(); i++) {
-            Point a = waypoints.get(i);
-            Point b = waypoints.get(i + 1);
-            Line segment = new Line(a, b);
-            g.setColor(field.reasonBlocked(segment, radiusMm) == null ? PATH_LEGAL : PATH_BLOCKED);
-            g.drawLine((int) scaleX(a.getX()), (int) scaleY(a.getY()),
-                    (int) scaleX(b.getX()), (int) scaleY(b.getY()));
-        }
-        for (Point p : waypoints) {
-            int sx = (int) scaleX(p.getX());
-            int sy = (int) scaleY(p.getY());
+        if (pathNodes.size() > 1) {
             g.setColor(PATH_LEGAL);
-            g.fillRect(sx - 4, sy - 4, 9, 9);
-            g.setColor(Color.WHITE);
-            g.drawRect(sx - 4, sy - 4, 9, 9);
+            g.setStroke(new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            for (int i = 0; i + 1 < pathNodes.size(); i++) {
+                Point a = pathNodes.get(i).pos();
+                Point b = pathNodes.get(i + 1).pos();
+                g.drawLine((int) scaleX(a.getX()), (int) scaleY(a.getY()),
+                        (int) scaleX(b.getX()), (int) scaleY(b.getY()));
+            }
+            for (int i = 1; i + 1 < pathNodes.size(); i++) {
+                drawNodeMarker(g, pathNodes.get(i), PATH_LEGAL, 12);
+            }
         }
+
+        if (selectedStart != null) {
+            drawNodeMarker(g, selectedStart, PATH_START_COLOR, 16);
+        }
+        if (selectedEnd != null) {
+            drawNodeMarker(g, selectedEnd, PATH_END_COLOR, 16);
+        }
+    }
+
+    private void drawNodeMarker(Graphics2D g, Graph.Node node, Color color, int diameter) {
+        int radius = diameter / 2;
+        int x = (int) scaleX(node.pos().getX()) - radius;
+        int y = (int) scaleY(node.pos().getY()) - radius;
+        g.setColor(color);
+        g.fillOval(x, y, diameter, diameter);
+        g.setColor(Color.WHITE);
+        g.setStroke(new BasicStroke(2));
+        g.drawOval(x, y, diameter, diameter);
     }
 
     private void drawFootprint(Graphics2D g) {
@@ -434,16 +443,64 @@ public final class FieldPanel extends javax.swing.JComponent {
         } else {
             text.append(String.format(Locale.ROOT, " — footprint r=%.2f m", radiusMm / 1000.0));
         }
-        int legs = Math.max(waypoints.size() - 1, 0);
-        text.append(waypoints.isEmpty() ? "" : String.format(Locale.ROOT, " — %d waypoint(s)", legs));
+        text.append(" — ").append(selectionStatus);
 
         String old = lastStatus;
         lastStatus = text.toString();
         status.firePropertyChange("status", old, lastStatus);
     }
 
-    private void clearWaypointsOnRightClick() {
-        waypoints.clear();
+    private Graph.Node findNodeAt(int screenX, int screenY) {
+        if (graph == null) {
+            return null;
+        }
+
+        Graph.Node nearest = null;
+        double nearestDistanceSquared = NODE_PICK_RADIUS_PX * NODE_PICK_RADIUS_PX;
+        for (Graph.Node node : graph.nodes) {
+            double dx = offsetX() + scaleX(node.pos().getX()) - screenX;
+            double dy = offsetY() + scaleY(node.pos().getY()) - screenY;
+            double distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared <= nearestDistanceSquared) {
+                nearest = node;
+                nearestDistanceSquared = distanceSquared;
+            }
+        }
+        return nearest;
+    }
+
+    private void selectOrCreateNode(Point position, int screenX, int screenY) {
+        if (graph == null) {
+            selectionStatus = "no graph loaded";
+            updateStatus();
+            return;
+        }
+
+        Graph.Node selected = findNodeAt(screenX, screenY);
+        if (selected == null) {
+            try {
+                selected = graph.addNode(position);
+            } catch (IllegalArgumentException ex) {
+                selectionStatus = ex.getMessage();
+                updateStatus();
+                repaint();
+                return;
+            }
+        }
+
+        if (selectedStart == null || selectedEnd != null) {
+            selectedStart = selected;
+            selectedEnd = null;
+            pathNodes.clear();
+            selectionStatus = "start selected; choose a destination";
+        } else {
+            selectedEnd = selected;
+            pathNodes.clear();
+            pathNodes.addAll(graph.aStar(selectedStart, selectedEnd));
+            selectionStatus = pathNodes.isEmpty()
+                    ? "no path found; click to choose a new start"
+                    : String.format(Locale.ROOT, "path found (%d nodes)", pathNodes.size());
+        }
         updateStatus();
         repaint();
     }
@@ -465,16 +522,12 @@ public final class FieldPanel extends javax.swing.JComponent {
 
         @Override
         public void mouseClicked(MouseEvent e) {
-            Point p = toField(e.getX(), e.getY());
-            if (p == null) {
+            if (e.getButton() != MouseEvent.BUTTON1) {
                 return;
             }
-            if (isRightClick(e)) {
-                clearWaypointsOnRightClick();
-            } else {
-                waypoints.add(p);
-                updateStatus();
-                repaint();
+            Point position = toField(e.getX(), e.getY());
+            if (position != null) {
+                selectOrCreateNode(position, e.getX(), e.getY());
             }
         }
 
@@ -484,10 +537,6 @@ public final class FieldPanel extends javax.swing.JComponent {
                     ? 1.0 / WHEEL_RADIUS_SCALE
                     : WHEEL_RADIUS_SCALE;
             setRadiusMm(radiusMm * factor);
-        }
-
-        private boolean isRightClick(MouseEvent e) {
-            return javax.swing.SwingUtilities.isRightMouseButton(e);
         }
     }
 }
