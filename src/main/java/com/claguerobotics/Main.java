@@ -1,6 +1,6 @@
 package com.claguerobotics;
 
-import com.claguerobotics.pathfind.display.FieldViewer;
+import com.claguerobotics.display.FieldViewer;
 
 public class Main {
     public static void main(String[] args) {

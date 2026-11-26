@@ -13,6 +13,8 @@ import java.util.List;
  * The FTC BioBuzz playing field in millimetres, origin at bottom-left, 12ft (3657.6mm) square.
  */
 public final class BioBuzzZones {
+    public static final double WIDTH_MM = 3657.6;
+
     private BioBuzzZones() {}
 
     // Rectangle corners: bottom-left (x1Mm, y1Mm) and top-right (x2Mm, y2Mm).
@@ -37,7 +39,7 @@ public final class BioBuzzZones {
     );
 
     public static final List<Zone> STAY_IN_ZONES = Arrays.asList(
-        rect("Playing Field", 0, 0, 3657.6, 3657.6)
+        rect("Playing Field", 0, 0, WIDTH_MM, WIDTH_MM)
     );
 
     public static final Field FIELD = new Field("BioBuzz", NO_GO_ZONES, STAY_IN_ZONES);

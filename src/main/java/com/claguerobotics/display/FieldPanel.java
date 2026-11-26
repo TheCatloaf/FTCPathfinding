@@ -1,10 +1,11 @@
-package com.claguerobotics.pathfind.display;
+package com.claguerobotics.display;
 
 import com.claguerobotics.pathfind.geometry.Box;
 import com.claguerobotics.pathfind.geometry.Circle;
 import com.claguerobotics.pathfind.geometry.Field;
 import com.claguerobotics.pathfind.geometry.Line;
 import com.claguerobotics.pathfind.geometry.Point;
+import com.claguerobotics.pathfind.Graph;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -51,6 +52,8 @@ public final class FieldPanel extends javax.swing.JComponent {
     private static final Color NO_GO_COLOR = new Color(0xC62828);
     private static final Color PATH_LEGAL = new Color(0x1565C0);
     private static final Color PATH_BLOCKED = new Color(0xE65100);
+    private static final Color GRAPH_EDGE_COLOR = new Color(0x455A64);
+    private static final Color GRAPH_NODE_COLOR = new Color(0x00897B);
     private static final Color LABEL_FONT_COLOR = Color.DARK_GRAY;
     private static final Font ZONE_LABEL_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
@@ -63,6 +66,7 @@ public final class FieldPanel extends javax.swing.JComponent {
     private final Field field;
     private final PropertyChangeSupport status = new PropertyChangeSupport(this);
     private final List<Point> waypoints = new ArrayList<>();
+    private Graph graph;
 
     /** Footprint radius in millimetres; adjustable with the mouse wheel. */
     private double radiusMm = 300.0;
@@ -153,6 +157,11 @@ public final class FieldPanel extends javax.swing.JComponent {
 
     public Field getField() {
         return field;
+    }
+
+    public void setGraph(Graph graph) {
+        this.graph = graph;
+        repaint();
     }
 
     public double getRadiusMm() {
@@ -257,6 +266,7 @@ public final class FieldPanel extends javax.swing.JComponent {
             drawZone(g, zone, NO_GO_COLOR, "no-go", false);
         }
 
+        drawGraph(g);
         drawPath(g);
         drawFootprint(g);
 
@@ -335,6 +345,35 @@ public final class FieldPanel extends javax.swing.JComponent {
         float gap = dash;
         return new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
                 new float[]{dash, gap}, 0f);
+    }
+
+    private void drawGraph(Graphics2D g) {
+        if (graph == null) {
+            return;
+        }
+
+        g.setColor(GRAPH_EDGE_COLOR);
+        g.setStroke(new BasicStroke(2));
+        for (Graph.Node node : graph.nodes) {
+            int x1 = (int) scaleX(node.pos().getX());
+            int y1 = (int) scaleY(node.pos().getY());
+            for (Graph.Node connected : node.connected()) {
+                int x2 = (int) scaleX(connected.pos().getX());
+                int y2 = (int) scaleY(connected.pos().getY());
+                g.drawLine(x1, y1, x2, y2);
+            }
+        }
+
+        int diameter = 10;
+        int radius = diameter / 2;
+        for (Graph.Node node : graph.nodes) {
+            int x = (int) scaleX(node.pos().getX()) - radius;
+            int y = (int) scaleY(node.pos().getY()) - radius;
+            g.setColor(GRAPH_NODE_COLOR);
+            g.fillOval(x, y, diameter, diameter);
+            g.setColor(Color.WHITE);
+            g.drawOval(x, y, diameter, diameter);
+        }
     }
 
     private void drawPath(Graphics2D g) {

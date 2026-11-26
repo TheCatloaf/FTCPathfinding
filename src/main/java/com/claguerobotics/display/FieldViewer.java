@@ -1,6 +1,8 @@
-package com.claguerobotics.pathfind.display;
+package com.claguerobotics.display;
 
 import com.claguerobotics.pathfind.BioBuzzZones;
+import com.claguerobotics.pathfind.Graph;
+import com.claguerobotics.pathfind.geometry.Field;
 
 import javax.swing.BorderFactory;
 import javax.swing.JFrame;
@@ -27,11 +29,21 @@ import java.awt.geom.AffineTransform;
 public final class FieldViewer {
 
     public static void main(String[] args) {
+        Graph graph = new Graph(BioBuzzZones.FIELD, 250);
+        graph.generate(500, 3657,3657);
+        show(BioBuzzZones.FIELD, graph);
+    }
+
+    /**
+     * Opens the field viewer and overlays the supplied graph without modifying it.
+     */
+    public static void show(Field field, Graph graph) {
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("Field viewer");
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
 
-            FieldPanel panel = new FieldPanel(BioBuzzZones.FIELD);
+            FieldPanel panel = new FieldPanel(field);
+            panel.setGraph(graph);
             JLabel status = new JLabel(panel.getLastStatus(), SwingConstants.CENTER);
             status.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
             status.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));

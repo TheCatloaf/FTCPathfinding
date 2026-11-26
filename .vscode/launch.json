@@ -5,6 +5,13 @@
             "type": "java",
             "name": "FieldViewer",
             "request": "launch",
+            "mainClass": "com.claguerobotics.display.FieldViewer",
+            "projectName": "pathfinding"
+        },
+        {
+            "type": "java",
+            "name": "FieldViewer",
+            "request": "launch",
             "mainClass": "com.claguerobotics.pathfind.display.FieldViewer",
             "projectName": "pathfinding"
         },
