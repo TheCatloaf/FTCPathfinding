@@ -66,6 +66,7 @@ public final class FieldPanel extends javax.swing.JComponent {
     private final PropertyChangeSupport status = new PropertyChangeSupport(this);
     private final List<Graph.Node> pathNodes = new ArrayList<>();
     private Graph graph;
+    private boolean showNonPathGraph = true;
 
     /** Footprint radius in millimetres; adjustable with the mouse wheel. */
     private double radiusMm = 300.0;
@@ -170,6 +171,11 @@ public final class FieldPanel extends javax.swing.JComponent {
                 ? "no graph loaded"
                 : "click a node or empty field space to select a start";
         updateStatus();
+        repaint();
+    }
+
+    public void setShowNonPathGraph(boolean showNonPathGraph) {
+        this.showNonPathGraph = showNonPathGraph;
         repaint();
     }
 
@@ -346,7 +352,7 @@ public final class FieldPanel extends javax.swing.JComponent {
     }
 
     private void drawGraph(Graphics2D g) {
-        if (graph == null) {
+        if (graph == null || !showNonPathGraph) {
             return;
         }
 

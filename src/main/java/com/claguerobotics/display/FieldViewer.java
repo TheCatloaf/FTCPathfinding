@@ -19,16 +19,10 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.geom.AffineTransform;
 
-/**
- * Standalone AWT/Swing window showing a {@link Field}: no-go zones in red,
- * stay-in zones in dashed green, a footprint preview under the mouse wheel,
- * and click-to-place path segments checked against the field legality rules.
- *
- * Run with: mvn -q compile exec:java -Dexec.mainClass=com.claguerobotics.pathfind.display.FieldViewer
- */
+
 public final class FieldViewer {
 
-    public static void main(String[] args) {
+    public static void run() {
         Graph graph = new Graph(BioBuzzZones.FIELD, 250);
         graph.generate(20, 3657,3657);
         show(BioBuzzZones.FIELD, graph);
@@ -38,12 +32,21 @@ public final class FieldViewer {
      * Opens the field viewer and overlays the supplied graph without modifying it.
      */
     public static void show(Field field, Graph graph) {
+        show(field, graph, false);
+    }
+
+    /**
+     * Opens the field viewer, optionally showing graph points and lines outside
+     * the currently selected path.
+     */
+    public static void show(Field field, Graph graph, boolean showNonPathGraph) {
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("Field viewer");
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
 
             FieldPanel panel = new FieldPanel(field);
             panel.setGraph(graph);
+            panel.setShowNonPathGraph(showNonPathGraph);
             JLabel status = new JLabel(panel.getLastStatus(), SwingConstants.CENTER);
             status.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
             status.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
