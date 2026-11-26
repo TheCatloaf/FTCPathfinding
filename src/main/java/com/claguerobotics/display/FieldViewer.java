@@ -30,7 +30,7 @@ public final class FieldViewer {
 
     public static void main(String[] args) {
         Graph graph = new Graph(BioBuzzZones.FIELD, 250);
-        graph.generate(500, 3657,3657);
+        graph.generate(20, 3657,3657);
         show(BioBuzzZones.FIELD, graph);
     }
 

@@ -6,6 +6,7 @@ import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.claguerobotics.pathfind.geometry.Field;
+import com.claguerobotics.pathfind.geometry.Line;
 import com.claguerobotics.pathfind.geometry.Point;
 
 public class Graph {
@@ -25,7 +26,19 @@ public class Graph {
 
     public void generate(int count, int width, int height) {
         generateNodes(count, width, height);
-        // Generate connections, etc... 
+        generateConnections();
+    }
+
+    private void generateConnections() {
+        for (int a = 0; a < this.nodes.size(); a++) {
+            for (int b = a; b < this.nodes.size(); b++) {
+                Line line = new Line(nodes.get(a).pos(), nodes.get(b).pos());
+                if (field.isAllowed(line, agentRadius)) {
+                    this.nodes.get(a).connected.add(this.nodes.get(b));
+                    this.nodes.get(b).connected.add(this.nodes.get(a));
+                }
+            }
+        }
     }
 
     private Point generatePoint(int width, int height) {
