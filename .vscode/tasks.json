@@ -1,0 +1,30 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Maven: package",
+            "type": "process",
+            "command": "${workspaceFolder}\\mvnw.cmd",
+            "args": [
+                "-B",
+                "package"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Maven: run Main",
+            "type": "process",
+            "command": "${workspaceFolder}\\mvnw.cmd",
+            "args": [
+                "-B",
+                "compile",
+                "exec:java"
+            ],
+            "problemMatcher": []
+        }
+    ]
+}

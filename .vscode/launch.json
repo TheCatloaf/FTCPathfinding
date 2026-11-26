@@ -1,0 +1,20 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "FieldViewer",
+            "request": "launch",
+            "mainClass": "com.claguerobotics.pathfind.display.FieldViewer",
+            "projectName": "pathfinding"
+        },
+        {
+            "type": "java",
+            "name": "Run Main (Maven build)",
+            "request": "launch",
+            "mainClass": "com.claguerobotics.Main",
+            "projectName": "pathfinding",
+            "preLaunchTask": "Maven: package"
+        }
+    ]
+}
