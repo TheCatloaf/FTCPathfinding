@@ -16,7 +16,6 @@ import java.awt.RenderingHints;
 import java.awt.Stroke;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.beans.PropertyChangeListener;
@@ -25,17 +24,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
+import javax.swing.SwingUtilities;
+
 /**
  * Swing renderer for a {@link Field}. Field coordinates are millimetres with
  * origin at the bottom-left, x right, y up; the panel maps them onto a y-down
  * screen canvas and auto-fits the field extent to the window.
  *
  * Interaction:
- *  - mouse move  : previews the circular footprint at the cursor, tinted by
- *                  whether {@link Field#reasonBlocked(Point, double)} allows it
- *  - mouse wheel : shrinks/grows the footprint radius
+ *  - mouse move  : reports the cursor position and, when a graph is loaded, its
+ *                  legality under the graph's agent radius
+ *  - right click : popup menu to add a no-go rect or circle at the cursor
+ *  - left drag   : moves an existing no-go zone (stay-in zones are static)
  *  - left click  : selects an existing node or adds a node, then searches for a
  *                  path between the selected start and destination
+ *
+ * Every zone change re-runs the graph's last generate() call via
+ * {@link Graph#regenerate()} and clears the current selection/path.
  *
  * Fires a "status" property change (one-line human-readable state) after every
  * pointer interaction; a viewer can bind a label to it.
@@ -55,11 +62,12 @@ public final class FieldPanel extends javax.swing.JComponent {
     private static final Color LABEL_FONT_COLOR = Color.DARK_GRAY;
     private static final Font ZONE_LABEL_FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
-    private static final double WHEEL_RADIUS_SCALE = 0.92;
-    private static final double MIN_RADIUS_MM = 1.0;
-    private static final double MAX_RADIUS_MM = 2000.0;
     private static final double NODE_PICK_RADIUS_PX = 12.0;
-    /** Gap between the field extent and the zones, in mm, so footprints near edges stay visible. */
+    /** Sentinel for "no zone being dragged". */
+    private static final int NO_ZONE = -1;
+    /** Half-size of zones added by right click, in mm (rect side = 2x this, circle radius = this). */
+    private static final double NEW_ZONE_HALF_MM = 300.0;
+    /** Gap between the field extent and the zones, in mm, so zones near edges stay visible. */
     private static final double AUTO_FIT_MARGIN_MM = 300.0;
 
     private final Field field;
@@ -68,8 +76,9 @@ public final class FieldPanel extends javax.swing.JComponent {
     private Graph graph;
     private boolean showNonPathGraph = true;
 
-    /** Footprint radius in millimetres; adjustable with the mouse wheel. */
-    private double radiusMm = 300.0;
+    /** Center of the dragged no-go zone: index into field.getNoGoZones(), -1 when idle. */
+    private int dragZoneIndex = NO_ZONE;
+    private int userZoneCount;
     private Point cursorPos;
     private Graph.Node selectedStart;
     private Graph.Node selectedEnd;
@@ -105,13 +114,11 @@ public final class FieldPanel extends javax.swing.JComponent {
         FieldPointerHandler handler = new FieldPointerHandler();
         addMouseListener(handler);
         addMouseMotionListener(handler);
-        addMouseWheelListener(handler);
     }
 
     /**
      * Bounds covering every zone plus {@link #AUTO_FIT_MARGIN_MM} of headroom
-     * (or a default 6 x 4.5 m extent when the field has no bounded zones), so
-     * the cursor footprint is never clipped.
+     * (or a default 6 x 4.5 m extent when the field has no bounded zones).
      */
     private Box autoFit() {
         double loX = Double.POSITIVE_INFINITY, loY = Double.POSITIVE_INFINITY;
@@ -176,19 +183,6 @@ public final class FieldPanel extends javax.swing.JComponent {
 
     public void setShowNonPathGraph(boolean showNonPathGraph) {
         this.showNonPathGraph = showNonPathGraph;
-        repaint();
-    }
-
-    public double getRadiusMm() {
-        return radiusMm;
-    }
-
-    public void setRadiusMm(double radiusMm) {
-        if (Double.isNaN(radiusMm) || Double.isInfinite(radiusMm) || radiusMm < 0) {
-            throw new IllegalArgumentException("Radius must be finite and non-negative");
-        }
-        this.radiusMm = Math.max(MIN_RADIUS_MM, Math.min(MAX_RADIUS_MM, radiusMm));
-        updateStatus();
         repaint();
     }
 
@@ -272,7 +266,6 @@ public final class FieldPanel extends javax.swing.JComponent {
 
         drawGraph(g);
         drawPath(g);
-        drawFootprint(g);
 
         g.translate(-offsetX(), -offsetY());
     }
@@ -414,40 +407,20 @@ public final class FieldPanel extends javax.swing.JComponent {
         g.drawOval(x, y, diameter, diameter);
     }
 
-    private void drawFootprint(Graphics2D g) {
-        if (cursorPos == null) {
-            return;
-        }
-        String reason = field.reasonBlocked(cursorPos, radiusMm);
-        Color color = reason == null ? PATH_LEGAL : NO_GO_COLOR;
-        double scale = getScale();
-        double r = radiusMm * scale;
-        double cx = scaleX(cursorPos.getX());
-        double cy = scaleY(cursorPos.getY());
-
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 60));
-        g.fill(new Ellipse2D.Double(cx - r, cy - r, 2 * r, 2 * r));
-        g.setColor(color);
-        g.setStroke(new BasicStroke(2));
-        g.draw(new Ellipse2D.Double(cx - r, cy - r, 2 * r, 2 * r));
-
-        g.setColor(LABEL_FONT_COLOR);
-        g.setFont(ZONE_LABEL_FONT);
-        g.drawString(String.format(Locale.ROOT, "%.2f m, %.2f m", cursorPos.getX() / 1000.0,
-                cursorPos.getY() / 1000.0), (float) (cx + r + 4), (float) (cy - r - 4));
-    }
-
     private void updateStatus() {
         StringBuilder text = new StringBuilder();
         text.append(field.getName());
         if (cursorPos != null) {
-            String reason = field.reasonBlocked(cursorPos, radiusMm);
-            text.append(String.format(Locale.ROOT,
-                    " — cursor (%.2f m, %.2f m) r=%.2f m: %s",
-                    cursorPos.getX() / 1000.0, cursorPos.getY() / 1000.0, radiusMm / 1000.0,
-                    reason == null ? "legal" : "BLOCKED — " + reason));
-        } else {
-            text.append(String.format(Locale.ROOT, " — footprint r=%.2f m", radiusMm / 1000.0));
+            if (graph != null) {
+                String reason = field.reasonBlocked(cursorPos, graph.getAgentRadius());
+                text.append(String.format(Locale.ROOT,
+                        " — cursor (%.2f m, %.2f m): %s",
+                        cursorPos.getX() / 1000.0, cursorPos.getY() / 1000.0,
+                        reason == null ? "legal" : "BLOCKED — " + reason));
+            } else {
+                text.append(String.format(Locale.ROOT, " — cursor (%.2f m, %.2f m)",
+                        cursorPos.getX() / 1000.0, cursorPos.getY() / 1000.0));
+            }
         }
         text.append(" — ").append(selectionStatus);
 
@@ -511,6 +484,118 @@ public final class FieldPanel extends javax.swing.JComponent {
         repaint();
     }
 
+    // Zone editing: right click adds a no-go rect or circle, left drag moves any
+    // existing no-go zone. Stay-in zones are never touched. Every change re-runs
+    // the graph's last generate() call so nodes/connections match the new zones.
+
+    /** Index of the topmost no-go zone containing the field point, or NO_ZONE. */
+    private int noGoZoneAt(Point p) {
+        List<Field.Zone> zones = field.getNoGoZones();
+        for (int i = zones.size() - 1; i >= 0; i--) {
+            if (zoneContains(zones.get(i), p)) {
+                return i;
+            }
+        }
+        return NO_ZONE;
+    }
+
+    private boolean zoneContains(Field.Zone zone, Point p) {
+        if (zone instanceof Field.CircularZone circular) {
+            Circle c = circular.getArea();
+            return Math.sqrt(p.distanceSquaredTo(c.getCenter())) <= c.getRadius();
+        }
+        if (zone instanceof Field.RectZone rect) {
+            Box box = rect.getArea();
+            return p.getX() >= box.getMin().getX() && p.getX() <= box.getMax().getX()
+                    && p.getY() >= box.getMin().getY() && p.getY() <= box.getMax().getY();
+        }
+        return false;
+    }
+
+    private void addNoGoZone(Point center, boolean circular) {
+        String name = (circular ? "user circle " : "user rect ") + (++userZoneCount);
+        Field.Zone zone = circular
+                ? new Field.CircularZone(name, new Circle(clampToExtent(center, NEW_ZONE_HALF_MM, NEW_ZONE_HALF_MM), NEW_ZONE_HALF_MM))
+                : new Field.RectZone(name, halfBox(clampToExtent(center, NEW_ZONE_HALF_MM, NEW_ZONE_HALF_MM), NEW_ZONE_HALF_MM, NEW_ZONE_HALF_MM));
+        field.getNoGoZones().add(zone);
+        afterFieldChanged("added " + name);
+        repaint();
+    }
+
+    /** Replaces the dragged zone with one of the same size centered on the cursor. */
+    private void moveNoGoZone(Point center) {
+        List<Field.Zone> zones = field.getNoGoZones();
+        if (dragZoneIndex == NO_ZONE || dragZoneIndex >= zones.size()) {
+            return;
+        }
+        Field.Zone zone = zones.get(dragZoneIndex);
+        Field.Zone moved;
+        if (zone instanceof Field.CircularZone circular) {
+            Circle c = circular.getArea();
+            Point clamped = clampToExtent(center, c.getRadius(), c.getRadius());
+            moved = new Field.CircularZone(circular.getName(), new Circle(clamped, c.getRadius()));
+        } else if (zone instanceof Field.RectZone rect) {
+            Box box = rect.getArea();
+            double halfW = Math.max(0, (box.getMax().getX() - box.getMin().getX()) / 2.0);
+            double halfH = Math.max(0, (box.getMax().getY() - box.getMin().getY()) / 2.0);
+            Point clamped = clampToExtent(center, halfW, halfH);
+            moved = new Field.RectZone(rect.getName(), halfBox(clamped, halfW, halfH));
+        } else {
+            return;
+        }
+        zones.set(dragZoneIndex, moved);
+        if (graph != null) {
+            graph.regenerate();
+        }
+        repaint();
+    }
+
+    private Point clampToExtent(Point p, double halfW, double halfH) {
+        double x = Math.max(Math.min(minX + extentW - halfW, p.getX()), minX + halfW);
+        double y = Math.max(Math.min(maxY() - halfH, p.getY()), minY + halfH);
+        if (x != p.getX() || y != p.getY()) {
+            return new Point(x, y);
+        }
+        return p;
+    }
+
+    private Box halfBox(Point center, double halfW, double halfH) {
+        return new Box(new Point(center.getX() - halfW, center.getY() - halfH),
+                new Point(center.getX() + halfW, center.getY() + halfH));
+    }
+
+    /** Clears selection/path and rebuilds the graph after a zone change. */
+    private void afterFieldChanged(String change) {
+        selectedStart = null;
+        selectedEnd = null;
+        pathNodes.clear();
+        if (graph != null) {
+            graph.regenerate();
+            selectionStatus = change + "; graph regenerated";
+        } else {
+            selectionStatus = change + " (no graph to regenerate)";
+        }
+        updateStatus();
+    }
+
+    private void showAddZonePopup(MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        Point position = toField(e.getX(), e.getY());
+        if (position == null) {
+            return;
+        }
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem rect = new JMenuItem("Add no-go rect here");
+        rect.addActionListener(action -> addNoGoZone(position, false));
+        JMenuItem circle = new JMenuItem("Add no-go circle here");
+        circle.addActionListener(action -> addNoGoZone(position, true));
+        menu.add(rect);
+        menu.add(circle);
+        menu.show(this, e.getX(), e.getY());
+    }
+
     private final class FieldPointerHandler extends MouseAdapter {
         @Override
         public void mouseMoved(MouseEvent e) {
@@ -527,22 +612,60 @@ public final class FieldPanel extends javax.swing.JComponent {
         }
 
         @Override
+        public void mousePressed(MouseEvent e) {
+            if (!SwingUtilities.isLeftMouseButton(e)) {
+                return;
+            }
+            Point position = toField(e.getX(), e.getY());
+            int zoneIndex = position == null ? NO_ZONE : noGoZoneAt(position);
+            if (zoneIndex != NO_ZONE) {
+                dragZoneIndex = zoneIndex;
+                selectedStart = null;
+                selectedEnd = null;
+                pathNodes.clear();
+                updateStatus();
+            }
+        }
+
+        @Override
+        public void mouseDragged(MouseEvent e) {
+            cursorPos = toField(e.getX(), e.getY());
+            if (dragZoneIndex != NO_ZONE && cursorPos != null) {
+                moveNoGoZone(cursorPos);
+            }
+            updateStatus();
+            repaint();
+        }
+
+        @Override
+        public void mouseReleased(MouseEvent e) {
+            if (e.isPopupTrigger()) {
+                showAddZonePopup(e);
+                return;
+            }
+            if (dragZoneIndex != NO_ZONE) {
+                afterFieldChanged("zone moved");
+                repaint();
+            }
+            dragZoneIndex = NO_ZONE;
+        }
+
+        @Override
         public void mouseClicked(MouseEvent e) {
             if (e.getButton() != MouseEvent.BUTTON1) {
                 return;
             }
             Point position = toField(e.getX(), e.getY());
-            if (position != null) {
-                selectOrCreateNode(position, e.getX(), e.getY());
+            if (position == null) {
+                return;
             }
-        }
-
-        @Override
-        public void mouseWheelMoved(MouseWheelEvent e) {
-            double factor = e.getWheelRotation() < 0
-                    ? 1.0 / WHEEL_RADIUS_SCALE
-                    : WHEEL_RADIUS_SCALE;
-            setRadiusMm(radiusMm * factor);
+            if (noGoZoneAt(position) != NO_ZONE) {
+                selectionStatus = "no-go zone; right-click to add zones, drag to move";
+                updateStatus();
+                repaint();
+                return;
+            }
+            selectOrCreateNode(position, e.getX(), e.getY());
         }
     }
 }

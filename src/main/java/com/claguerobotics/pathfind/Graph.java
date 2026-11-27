@@ -26,6 +26,10 @@ public class Graph {
 
     public List<Graph.Node> nodes;
 
+    public int getAgentRadius() {
+        return agentRadius;
+    }
+
     public Graph(Field field, int agentRadius) {
         if (field != null) this.field = field;
         this.agentRadius = agentRadius;
@@ -166,12 +170,32 @@ public class Graph {
 
     
     public void generate(GenerateType type, int count, int width, int height) {
+        lastGenerateType = type;
+        lastGenerateCount = count;
+        lastGenerateWidth = width;
+        lastGenerateHeight = height;
         switch (type) {
             case GRID: generateNodesGrid(width, height, count); break;
             case RANDOM: generateNodesRandomly(count, width, height); break;
         }
         generateConnections();
     }
+
+    /**
+     * Re-runs the most recent {@link #generate} call with the same parameters, so
+     * nodes and connections reflect the field's current zones. No-op until
+     * generate() has been called once.
+     */
+    public void regenerate() {
+        if (lastGenerateType != null) {
+            generate(lastGenerateType, lastGenerateCount, lastGenerateWidth, lastGenerateHeight);
+        }
+    }
+
+    private GenerateType lastGenerateType;
+    private int lastGenerateCount;
+    private int lastGenerateWidth;
+    private int lastGenerateHeight;
 
     private void generateConnections() {
         for (int a = 0; a < this.nodes.size(); a++) {
