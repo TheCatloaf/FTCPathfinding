@@ -38,7 +38,16 @@ public class Graph {
 
 
     /**
-     * Finds the minimum-distance path using only the graph's existing connections.
+     * Cost added for each node entered along a path. Penalizing waypoints
+     * biases A* toward straighter paths with fewer turns; every extra hop
+     * must pay for itself by shortening the total traveled distance.
+     */
+    private static final double WAYPOINT_COST = 1.0;
+
+    /**
+     * Finds the minimum-cost path using only the graph's existing connections.
+     * A path's cost is the sum of its edge lengths plus {@link #WAYPOINT_COST}
+     * for every node after the start, which favors paths with fewer nodes.
      * Returns an empty list when no path exists; a path from a node to itself
      * contains that single node.
      */
@@ -86,6 +95,7 @@ public class Graph {
                 }
 
                 double candidateCost = currentBestCost
+                        + WAYPOINT_COST
                         + Math.sqrt(current.pos().distanceSquaredTo(neighbor.pos()));
                 Double neighborBestCost = bestPathCost.get(neighbor);
                 if (neighborBestCost == null || candidateCost < neighborBestCost) {
