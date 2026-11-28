@@ -15,10 +15,39 @@ import com.claguerobotics.pathfind.geometry.Line;
 import com.claguerobotics.pathfind.geometry.Point;
 
 public class Graph {
-    public record Node(Point pos, List<Node> connected) {}
+    /**
+     * Java 8-compatible replacement for the former record: public final fields
+     * plus accessor methods, so both {@code node.pos} and {@code node.pos()} work.
+     */
+    public static class Node {
+        public final Point pos;
+        public final List<Node> connected;
+
+        public Node(Point pos, List<Node> connected) {
+            this.pos = java.util.Objects.requireNonNull(pos, "pos");
+            this.connected = java.util.Objects.requireNonNull(connected, "connected");
+        }
+
+        public Point pos() { return pos; }
+        public List<Node> connected() { return connected; }
+    }
 
     public enum GenerateType {GRID, RANDOM}
-    private record OpenNode(Node node, double pathCost, double estimatedTotalCost) {}
+    private static class OpenNode {
+        final Node node;
+        final double pathCost;
+        final double estimatedTotalCost;
+
+        OpenNode(Node node, double pathCost, double estimatedTotalCost) {
+            this.node = node;
+            this.pathCost = pathCost;
+            this.estimatedTotalCost = estimatedTotalCost;
+        }
+
+        Node node() { return node; }
+        double pathCost() { return pathCost; }
+        double estimatedTotalCost() { return estimatedTotalCost; }
+    }
 
     Field field;
 

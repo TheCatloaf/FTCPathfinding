@@ -500,12 +500,12 @@ public final class FieldPanel extends javax.swing.JComponent {
     }
 
     private boolean zoneContains(Field.Zone zone, Point p) {
-        if (zone instanceof Field.CircularZone circular) {
-            Circle c = circular.getArea();
+        if (zone instanceof Field.CircularZone) {
+            Circle c = ((Field.CircularZone) zone).getArea();
             return Math.sqrt(p.distanceSquaredTo(c.getCenter())) <= c.getRadius();
         }
-        if (zone instanceof Field.RectZone rect) {
-            Box box = rect.getArea();
+        if (zone instanceof Field.RectZone) {
+            Box box = ((Field.RectZone) zone).getArea();
             return p.getX() >= box.getMin().getX() && p.getX() <= box.getMax().getX()
                     && p.getY() >= box.getMin().getY() && p.getY() <= box.getMax().getY();
         }
@@ -530,16 +530,16 @@ public final class FieldPanel extends javax.swing.JComponent {
         }
         Field.Zone zone = zones.get(dragZoneIndex);
         Field.Zone moved;
-        if (zone instanceof Field.CircularZone circular) {
-            Circle c = circular.getArea();
+        if (zone instanceof Field.CircularZone) {
+            Circle c = ((Field.CircularZone) zone).getArea();
             Point clamped = clampToExtent(center, c.getRadius(), c.getRadius());
-            moved = new Field.CircularZone(circular.getName(), new Circle(clamped, c.getRadius()));
-        } else if (zone instanceof Field.RectZone rect) {
-            Box box = rect.getArea();
+            moved = new Field.CircularZone(((Field.CircularZone) zone).getName(), new Circle(clamped, c.getRadius()));
+        } else if (zone instanceof Field.RectZone) {
+            Box box = ((Field.RectZone) zone).getArea();
             double halfW = Math.max(0, (box.getMax().getX() - box.getMin().getX()) / 2.0);
             double halfH = Math.max(0, (box.getMax().getY() - box.getMin().getY()) / 2.0);
             Point clamped = clampToExtent(center, halfW, halfH);
-            moved = new Field.RectZone(rect.getName(), halfBox(clamped, halfW, halfH));
+            moved = new Field.RectZone(((Field.RectZone) zone).getName(), halfBox(clamped, halfW, halfH));
         } else {
             return;
         }
